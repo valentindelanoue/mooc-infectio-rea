@@ -115,6 +115,9 @@ figure{margin:1em 0;text-align:center} figure svg{max-width:100%;height:auto} fi
 .verdict.ok{background:var(--okbg);border-color:#bfdcbc} .verdict.ko{background:var(--errbg);border-color:#efc4bf} .verdict.mid{background:var(--warnbg);border-color:#ecd2a6}
 textarea,input[type=text],input[type=number],input[type=search],select{font-family:inherit;font-size:.95rem;border:1px solid var(--line2);border-radius:8px;padding:8px 10px;background:#fff;color:var(--ink);width:100%}
 textarea{min-height:110px;resize:vertical}
+form.reg input:not([type]),form.reg input[type=email]{font-family:inherit;font-size:1rem;border:1px solid var(--line2);border-radius:8px;padding:9px 10px;background:#fff;color:var(--ink,#111);width:100%}
+form.reg>label,form.reg .grid>label{display:block;margin-top:12px;font-weight:600;font-size:.92rem}form.reg label input:not([type=radio]):not([type=checkbox]),form.reg .grid>label select{display:block;width:100%;margin-top:4px;font-weight:400}form.reg label.card{font-weight:400}form.reg label.rg{font-weight:400!important}
+form.pp .card label{font-size:.97rem}
 .ai{border:1px solid #cdd9e9;background:#f4f8fd;border-radius:9px;padding:12px 16px;margin-top:12px}
 .ai h5{margin:0 0 6px;font-size:.8rem;letter-spacing:.05em;text-transform:uppercase;color:var(--us)}
 .ai ul{margin:.3em 0;padding-left:1.2em}
@@ -342,6 +345,9 @@ M.summarize = function(){
   M.modules.forEach(m => { const p = M.modProgress(m.id); s.mods[m.id] = { done: p.done, n: p.nq, score: Math.round(p.score*100), les: p.les }; });
   Object.entries(M.state.cases).forEach(([k,v]) => { s.cases[k] = { done: !!v.done, score: v.score||0, mort: v.mort }; });
   Object.entries(M.state.answers).forEach(([k,v]) => { s.q[k] = Math.round((v.score||0)*100); });
+  const r = M.state.reg, pr = M.state.pre, po = M.state.post;
+  if (r) s.reg = { prenom: r.prenom, nom: r.nom, email: r.email, statut: r.statut, etab: r.etab, ts: r.ts };
+  if (pr) s.pp = { lvl: pr.level, n: pr.n, pre: pr.nOk, cpre: pr.conf, post: po ? po.nOk : null, cpost: po ? po.conf : null, reco: po ? po.reco : null, lessons: Object.keys(M.state.lessons||{}).length };
   return s;
 };
 
@@ -7685,6 +7691,555 @@ M.mountTools = function(scope){ M.$$('[data-tool]', scope).forEach(el => { const
 })();
 
 </script>
+<script>/* data/prepost.js */
+/* Tests avant / après le MOOC (mêmes questions, mesure appariée du gain) */
+window.MOOC.prepost = {
+ "J": [
+  {
+   "id": "J01",
+   "q": "Laquelle de ces entérobactéries est naturellement résistante à l'amoxicilline ?",
+   "o": [
+    "Escherichia coli",
+    "Proteus mirabilis",
+    "Klebsiella pneumoniae",
+    "Salmonella enterica"
+   ],
+   "a": 2,
+   "e": "K. pneumoniae possède une pénicillinase chromosomique (SHV-1 ou apparentée) : amoxicilline toujours R, amoxicilline-clavulanate habituellement S."
+  },
+  {
+   "id": "J02",
+   "q": "Quelle bactérie est naturellement résistante à toutes les céphalosporines ?",
+   "o": [
+    "Enterococcus faecalis",
+    "Streptococcus pneumoniae",
+    "Staphylococcus aureus sensible à la méticilline",
+    "Haemophilus influenzae"
+   ],
+   "a": 0,
+   "e": "Les entérocoques ont des PLP de faible affinité pour les céphalosporines : résistance naturelle à toute la classe."
+  },
+  {
+   "id": "J03",
+   "q": "Quel est le mécanisme de la résistance à la méticilline de S. aureus (SARM) ?",
+   "o": [
+    "Une pénicillinase de haut niveau",
+    "Une imperméabilité de la paroi",
+    "Une pompe d'efflux",
+    "Une PLP additionnelle de faible affinité (PLP2a, gène mecA)"
+   ],
+   "a": 3,
+   "e": "mecA code la PLP2a, peu affine pour les β-lactamines antistaphylococciques : résistance à toutes les β-lactamines sauf ceftaroline et ceftobiprole."
+  },
+  {
+   "id": "J04",
+   "q": "Bactériémie à Enterobacter cloacae sensible aux C3G. Pourquoi éviter la ceftriaxone en traitement définitif d'une infection grave ?",
+   "o": [
+    "Elle diffuse mal dans le sang",
+    "Risque de sélection de mutants hyperproducteurs de céphalosporinase (AmpC déréprimée)",
+    "E. cloacae est naturellement résistant à la ceftriaxone",
+    "Risque de colite à C. difficile plus élevé qu'avec les autres β-lactamines"
+   ],
+   "a": 1,
+   "e": "Groupe 3 : AmpC inductible ; une C3G peut sélectionner un mutant déréprimé en cours de traitement. Préférer le céfépime (si S) dans les infections à fort inoculum."
+  },
+  {
+   "id": "J05",
+   "q": "Bactériémie à E. coli producteur de BLSE chez un patient en choc. Quel traitement définitif est le mieux étayé ?",
+   "o": [
+    "Pipéracilline-tazobactam",
+    "Méropénème",
+    "Ceftriaxone à forte dose",
+    "Amoxicilline-clavulanate"
+   ],
+   "a": 1,
+   "e": "Dans MERINO, la pipéracilline-tazobactam faisait moins bien que le méropénème sur la mortalité à J30 : le carbapénème reste la référence des bactériémies graves à EBLSE."
+  },
+  {
+   "id": "J06",
+   "q": "Choc septique suspect : dans quel délai faut-il administrer la première dose d'antibiotique ?",
+   "o": [
+    "Dans les 3 heures",
+    "Après le retour des hémocultures",
+    "Dans les 6 heures",
+    "Dans l'heure"
+   ],
+   "a": 3,
+   "e": "En cas de choc ou de forte probabilité de sepsis, l'antibiothérapie est administrée dans l'heure, après hémocultures si elles ne la retardent pas."
+  },
+  {
+   "id": "J07",
+   "q": "Quel paramètre PK/PD prédit le mieux l'efficacité des β-lactamines ?",
+   "o": [
+    "Le temps pendant lequel la concentration libre dépasse la CMI",
+    "Le pic de concentration rapporté à la CMI",
+    "L'aire sous la courbe totale",
+    "La concentration résiduelle rapportée au seuil de toxicité"
+   ],
+   "a": 0,
+   "e": "Les β-lactamines sont temps-dépendantes (fT > CMI) : d'où l'intérêt de la perfusion prolongée ou continue en réanimation."
+  },
+  {
+   "id": "J08",
+   "q": "Choc septique, amikacine en probabiliste. Quelle modalité est correcte ?",
+   "o": [
+    "5 mg/kg toutes les 8 h",
+    "15 mg/kg en perfusion continue sur 24 h",
+    "25 à 30 mg/kg en une injection de 30 minutes",
+    "Dose ajustée d'emblée sur la clairance de la créatinine"
+   ],
+   "a": 2,
+   "e": "Aminosides concentration-dépendants : une dose unique élevée (pic/CMI), sans réduction de la première dose en cas d'insuffisance rénale ; on espace les suivantes."
+  },
+  {
+   "id": "J09",
+   "q": "Avant de débuter une perfusion continue de vancomycine, il faut :",
+   "o": [
+    "Ne rien faire : la perfusion continue atteint l'équilibre en quelques heures",
+    "Doser la résiduelle avant toute injection",
+    "Associer systématiquement un aminoside",
+    "Administrer une dose de charge (25 à 30 mg/kg)"
+   ],
+   "a": 3,
+   "e": "Sans dose de charge, la cible est atteinte tardivement ; la dose de charge ne s'adapte pas à la fonction rénale."
+  },
+  {
+   "id": "J10",
+   "q": "Pneumonie communautaire grave : quel pathogène justifie l'association d'un macrolide (ou d'une fluoroquinolone) à la β-lactamine ?",
+   "o": [
+    "Legionella pneumophila",
+    "Streptococcus pneumoniae",
+    "Haemophilus influenzae",
+    "Staphylococcus aureus"
+   ],
+   "a": 0,
+   "e": "Les intracellulaires (Legionella) échappent aux β-lactamines ; l'antigénurie Legionella guide la suite."
+  },
+  {
+   "id": "J11",
+   "q": "Méningite bactérienne présumée de l'adulte : quand administrer la dexaméthasone ?",
+   "o": [
+    "Après la ponction lombaire et le retour de l'examen direct",
+    "À J2, si l'évolution est défavorable",
+    "Juste avant ou avec la première dose d'antibiotique",
+    "Jamais en réanimation"
+   ],
+   "a": 2,
+   "e": "Dexaméthasone 10 mg/6 h pendant 4 jours, débutée avant ou avec la première injection ; poursuivie si pneumocoque ou méningocoque."
+  },
+  {
+   "id": "J12",
+   "q": "Pneumonie acquise sous ventilation mécanique d'évolution favorable : quelle durée d'antibiothérapie ?",
+   "o": [
+    "5 jours",
+    "7 jours",
+    "14 jours",
+    "21 jours"
+   ],
+   "a": 1,
+   "e": "7 jours suffisent dans la grande majorité des cas si l'évolution est favorable (recommandations SFAR-SRLF 2017)."
+  },
+  {
+   "id": "J13",
+   "q": "Candidémie chez un patient de réanimation instable : traitement de première intention ?",
+   "o": [
+    "Échinocandine",
+    "Fluconazole",
+    "Voriconazole",
+    "Amphotéricine B déoxycholate"
+   ],
+   "a": 0,
+   "e": "Échinocandine d'emblée, retrait du cathéter, fond d'œil, échographie cardiaque ; relais par fluconazole si souche sensible et patient stabilisé."
+  },
+  {
+   "id": "J14",
+   "q": "Bactériémie sur cathéter veineux central. Dans quelle situation le retrait du cathéter est-il obligatoire ?",
+   "o": [
+    "Staphylocoque à coagulase négative sans signe local",
+    "Fièvre isolée sans hémoculture positive",
+    "Hémoculture positive à Corynebacterium sur un seul flacon",
+    "Bactériémie à S. aureus"
+   ],
+   "a": 3,
+   "e": "Retrait obligatoire : S. aureus, P. aeruginosa, Candida, choc, tunnelite, thrombophlébite, endocardite, bactériémie persistante > 72 h."
+  },
+  {
+   "id": "J15",
+   "q": "À quel moment réévaluer systématiquement une antibiothérapie probabiliste ?",
+   "o": [
+    "À 24 h",
+    "À J7",
+    "À 48–72 h, avec les résultats microbiologiques",
+    "Uniquement en cas d'aggravation"
+   ],
+   "a": 2,
+   "e": "Réévaluation obligatoire à 48–72 h, tracée : désescalade, arrêt ou adaptation selon le germe et l'antibiogramme."
+  }
+ ],
+ "S": [
+  {
+   "id": "S01",
+   "q": "Klebsiella pneumoniae productrice de NDM-1 et d'une BLSE (aztréonam résistant). Quelle option est active ?",
+   "o": [
+    "Ceftazidime-avibactam seul",
+    "Méropénème-vaborbactam",
+    "Aztréonam-avibactam (ou ceftazidime-avibactam + aztréonam)",
+    "Imipénème-relebactam"
+   ],
+   "a": 2,
+   "e": "L'avibactam n'inhibe pas les métallo-β-lactamases ; l'aztréonam n'est pas hydrolysé par NDM mais l'est par les BLSE et AmpC, que l'avibactam protège."
+  },
+  {
+   "id": "S02",
+   "q": "Antibiogramme d'une K. pneumoniae : C3G sensibles, ertapénème intermédiaire, témocilline sans zone d'inhibition. Quelle carbapénémase évoquer en premier ?",
+   "o": [
+    "OXA-48",
+    "KPC",
+    "NDM",
+    "VIM"
+   ],
+   "a": 0,
+   "e": "OXA-48 isolée : hydrolyse faible des C3G et des carbapénèmes, mais résistance de haut niveau à la témocilline (marqueur très évocateur)."
+  },
+  {
+   "id": "S03",
+   "q": "P. aeruginosa résistant à l'imipénème mais sensible au méropénème et aux autres β-lactamines anti-pyocyaniques. Mécanisme le plus probable ?",
+   "o": [
+    "Carbapénémase de type VIM",
+    "Hyperproduction de la céphalosporinase AmpC",
+    "Surexpression de la pompe MexXY",
+    "Perte de la porine OprD"
+   ],
+   "a": 3,
+   "e": "OprD est la porte d'entrée préférentielle de l'imipénème : sa perte donne une résistance isolée à l'imipénème."
+  },
+  {
+   "id": "S04",
+   "q": "Entérobactérie du groupe 3 hyperproductrice de céphalosporinase. Comment rechercher une BLSE associée ?",
+   "o": [
+    "Le test est impossible : la céphalosporinase masque toujours la BLSE",
+    "Synergie entre clavulanate et céfépime, ou antibiogramme sur gélose à la cloxacilline",
+    "Test à la témocilline",
+    "PCR mecA"
+   ],
+   "a": 1,
+   "e": "Le céfépime est peu hydrolysé par l'AmpC et la cloxacilline l'inhibe : la synergie BLSE réapparaît."
+  },
+  {
+   "id": "S05",
+   "q": "Quelle bactérie est naturellement résistante aux carbapénèmes ?",
+   "o": [
+    "Pseudomonas aeruginosa",
+    "Stenotrophomonas maltophilia",
+    "Acinetobacter baumannii",
+    "Enterobacter cloacae"
+   ],
+   "a": 1,
+   "e": "S. maltophilia produit la métallo-β-lactamase L1 chromosomique. Traitement : cotrimoxazole, minocycline, céfidérocol ou aztréonam-avibactam selon la situation."
+  },
+  {
+   "id": "S06",
+   "q": "Céfidérocol : quel est son mode d'entrée particulier dans les BGN ?",
+   "o": [
+    "Diffusion passive par les porines comme les autres céphalosporines",
+    "Fixation au LPS comme la colistine",
+    "Pénétration par les pompes d'efflux inversées",
+    "Transport actif par les systèmes de captation du fer (sidérophore)"
+   ],
+   "a": 3,
+   "e": "Le céfidérocol se lie au fer et emprunte les transporteurs de sidérophores (« cheval de Troie »), ce qui contourne en partie les pertes de porines."
+  },
+  {
+   "id": "S07",
+   "q": "Acinetobacter baumannii résistant aux carbapénèmes : quelle molécule a été développée spécifiquement contre lui ?",
+   "o": [
+    "Sulbactam-durlobactam",
+    "Ceftolozane-tazobactam",
+    "Méropénème-vaborbactam",
+    "Témocilline"
+   ],
+   "a": 0,
+   "e": "Le durlobactam inhibe les OXA de classe D d'Acinetobacter et protège le sulbactam, actif par lui-même sur les PLP d'Acinetobacter (ATTACK)."
+  },
+  {
+   "id": "S08",
+   "q": "Bactériémie à SARM : que retenir de l'essai CAMERA2 (ajout d'une β-lactamine antistaphylococcique à la vancomycine ou à la daptomycine) ?",
+   "o": [
+    "Baisse de la mortalité à J90",
+    "Bénéfice réservé aux endocardites",
+    "Pas de bénéfice sur le critère principal et davantage d'insuffisance rénale aiguë",
+    "Arrêt précoce pour efficacité"
+   ],
+   "a": 2,
+   "e": "Critère composite inchangé, moins de bactériémies persistantes à J5, mais IRA 23 % contre 6 %, surtout sous (flu)cloxacilline : l'association reste un rattrapage."
+  },
+  {
+   "id": "S09",
+   "q": "Antibiogramme phénotypique rapide sur flacon dans les bactériémies à BGN : que montre l'essai randomisé FAST (JAMA 2026) en zone de forte résistance ?",
+   "o": [
+    "Une baisse de la mortalité à J30",
+    "Une réduction de la durée de séjour en réanimation",
+    "Une dispense de l'antibiogramme standard",
+    "Pas d'amélioration du pronostic à J30, mais une adaptation plus précoce du traitement"
+   ],
+   "a": 3,
+   "e": "Probabilité d'un meilleur DOOR 48,8 % : pas de supériorité. Escalade ou désescalade avancée d'environ 14 h."
+  },
+  {
+   "id": "S10",
+   "q": "Patient de 30 ans polytraumatisé, clairance urinaire mesurée à 180 mL/min, sous pipéracilline-tazobactam en bolus. Quelle est la conduite la plus adaptée ?",
+   "o": [
+    "Perfusion prolongée ou continue avec dosage plasmatique",
+    "Réduire la dose pour limiter la toxicité",
+    "Changer pour un aminoside seul",
+    "Aucune modification : la clairance n'influence pas les β-lactamines"
+   ],
+   "a": 0,
+   "e": "Hyperclairance rénale : risque de sous-exposition. Perfusion prolongée ou continue et suivi thérapeutique pharmacologique."
+  },
+  {
+   "id": "S11",
+   "q": "Bactériémie à BGN non compliquée, contrôle de la source obtenu, évolution favorable. Que montre l'essai BALANCE ?",
+   "o": [
+    "14 jours restent nécessaires",
+    "5 jours sont supérieurs à 7 jours",
+    "7 jours sont non inférieurs à 14 jours sur la mortalité à J90",
+    "La durée dépend uniquement de la procalcitonine"
+   ],
+   "a": 2,
+   "e": "BALANCE (3 608 patients, dont 55 % en réanimation) : 7 jours non inférieurs à 14 jours."
+  },
+  {
+   "id": "S12",
+   "q": "Pneumonie communautaire grave : quelle affirmation sur l'essai CAPE COD (hydrocortisone) est exacte ?",
+   "o": [
+    "Il incluait surtout des patients en choc septique",
+    "Il excluait les patients en choc septique",
+    "Il utilisait la dexaméthasone",
+    "Il a montré une hausse des surinfections fongiques"
+   ],
+   "a": 1,
+   "e": "CAPE COD a montré une baisse de la mortalité à J28 sous hydrocortisone, mais excluait le choc septique : prudence pour extrapoler."
+  },
+  {
+   "id": "S13",
+   "q": "Mucormycose rhino-orbito-cérébrale prouvée. Quel antifongique est inactif ?",
+   "o": [
+    "Voriconazole",
+    "Amphotéricine B liposomale",
+    "Isavuconazole",
+    "Posaconazole"
+   ],
+   "a": 0,
+   "e": "Les Mucorales sont naturellement résistants au voriconazole (et aux échinocandines). Traitement : amphotéricine B liposomale à forte dose et chirurgie."
+  },
+  {
+   "id": "S14",
+   "q": "Quelle levure est naturellement résistante au fluconazole ?",
+   "o": [
+    "Candida albicans",
+    "Candida parapsilosis",
+    "Candida tropicalis",
+    "Candida (Pichia) krusei"
+   ],
+   "a": 3,
+   "e": "C. krusei (Pichia kudriavzevii) : résistance naturelle au fluconazole. C. glabrata (Nakaseomyces) a une sensibilité diminuée."
+  },
+  {
+   "id": "S15",
+   "q": "Que montre l'essai ADAPT-Sepsis (JAMA 2025) sur l'arrêt des antibiotiques guidé par biomarqueur en réanimation ?",
+   "o": [
+    "La CRP et la procalcitonine réduisent toutes deux la durée",
+    "La procalcitonine augmente la mortalité",
+    "La procalcitonine réduit la durée d'antibiothérapie sans perte de sécurité ; la CRP non",
+    "Aucun biomarqueur ne modifie la durée"
+   ],
+   "a": 2,
+   "e": "Le protocole guidé par la procalcitonine quotidienne raccourcit l'antibiothérapie, avec une mortalité non inférieure ; le protocole CRP ne la réduit pas."
+  }
+ ]
+};
+
+</script>
+<script>/* js/prepost.js */
+/* Inscription, tests avant / après le MOOC et envoi des résultats vers une Google Sheet */
+(function(){
+'use strict';
+const M = window.MOOC, esc = M.esc, h = M.h;
+
+/* ---------- configuration ---------- */
+// URL de l'application Web Google Apps Script (Déployer → Application Web). Vide = rien n'est envoyé.
+M.ENDPOINT = 'https://script.google.com/macros/s/AKfycbzyhvMUHliYXQb33Ltp961QywL9CqsA-fNk0ZNHVRSDhdE0sNT0Z2KW-O8YJ8w07FEY/exec';
+M.CONTACT = 'valentin.devilliersdelanoue@aphp.fr';
+
+const STATUTS = ['Externe', 'Interne (DES MIR)', 'Interne (autre DES)', 'Docteur junior', 'Chef de clinique / assistant', 'Praticien hospitalier ou attaché', 'Infirmier(e) / IPA', 'Pharmacien(ne)', 'Autre'];
+const bypass = () => { if (M.cap && M.cap.owner) return true; try { return localStorage.getItem('mooc-test-bypass') === '1'; } catch(e){ return false; } };
+const st = () => M.state;
+const ppLevel = () => (st().pre && st().pre.level) || M.level || 'J';
+const ppSet = () => M.prepost[ppLevel()] || M.prepost.J;
+const nLessons = () => M.modules.reduce((a,m)=>a+(m.lessons||[]).length,0);
+
+/* ---------- envoi ---------- */
+function payload(type, extra){
+  const s = st(), r = s.reg || {}, pre = s.pre || {}, post = s.post || {}, ex = s.exam || {};
+  const d = t => t ? new Date(t).toISOString() : '';
+  return Object.assign({
+    type, ts: new Date().toISOString(), id: r.id || '', nom: r.nom || '', prenom: r.prenom || '', email: r.email || '',
+    statut: r.statut || '', etablissement: r.etab || '', parcours: M.level === 'S' ? 'Avancé' : 'Fondamental', inscription: d(r.ts),
+    test_niveau: pre.level ? (pre.level === 'S' ? 'Avancé' : 'Fondamental') : '',
+    avant_score: pre.ts ? pre.nOk : '', avant_date: d(pre.ts), avant_aisance: pre.conf || '',
+    apres_score: post.ts ? post.nOk : '', apres_date: d(post.ts), apres_aisance: post.conf || '',
+    sur: ppSet().length,
+    examen_meilleur: ex.attempts && ex.attempts.length ? Math.round((ex.best||0)*100) : '', examen_valide: ex.passed ? 'oui' : 'non',
+    examen_tentatives: (ex.attempts||[]).length,
+    lecons_terminees: Object.keys(s.lessons||{}).length, lecons_total: nLessons(),
+    cas_termines: Object.values(s.cases||{}).filter(c => c && c.done).length,
+    recommandation: post.reco || '', commentaire: post.comment || '',
+    detail_avant: pre.ok ? pre.ok.join('') : '', detail_apres: post.ok ? post.ok.join('') : '',
+    version: M.VERSION
+  }, extra || {});
+}
+M.send = function(type, extra){
+  if (!M.ENDPOINT || !st().reg || bypass()) return;
+  try {
+    fetch(M.ENDPOINT, { method: 'POST', mode: 'no-cors', keepalive: true,
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(payload(type, extra)) }).catch(()=>{});
+  } catch(e){}
+};
+// progression : envoi groupé, au plus toutes les 30 s ; examen : envoi immédiat
+const save0 = M.save; let progTimer = null;
+M.save = function(){
+  save0.apply(this, arguments);
+  if (!st().reg) return;
+  const n = (st().exam.attempts||[]).length;
+  if (n > (st().sentExam||0)) { st().sentExam = n; save0(); M.send('examen'); }
+  clearTimeout(progTimer); progTimer = setTimeout(() => M.send('progression'), 30000);
+};
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && progTimer) { clearTimeout(progTimer); progTimer = null; M.send('progression'); } });
+
+/* ---------- aiguillage ---------- */
+const FREE = ['inscription', 'test-avant', 'apropos'];
+const render0 = M.render;
+M.render = function(){
+  const hh = (location.hash || '#accueil').slice(1);
+  if (!bypass()) {
+    if (!st().reg && !FREE.includes(hh)) { history.replaceState(null, '', '#inscription'); }
+    else if (st().reg && !st().pre && !FREE.includes(hh)) { history.replaceState(null, '', '#test-avant'); }
+    else if (hh === 'attestation' && st().exam.passed && !st().post) { history.replaceState(null, '', '#test-apres'); }
+  }
+  render0();
+  const cur = (location.hash || '#accueil').slice(1);
+  if ((cur === 'accueil' || cur === 'examen') && st().pre && !st().post && (st().exam.attempts||[]).length) {
+    const app = document.getElementById('app');
+    app.insertBefore(h(`<div class="wrap" style="padding-bottom:0"><div class="card" style="border-left:4px solid var(--acc,#2a6f97)"><b>Dernière étape : le test de fin de MOOC.</b> Les ${ppSet().length} questions du test de départ, pour mesurer ce que le MOOC vous a apporté (10 minutes). La correction commentée et votre attestation sont disponibles juste après. <div class="row" style="margin-top:8px"><a class="btn pri" href="#test-apres">Faire le test de fin</a></div></div></div>`), app.firstChild);
+  }
+};
+window.removeEventListener('hashchange', render0);
+window.addEventListener('hashchange', M.render);
+
+/* ---------- inscription ---------- */
+M.route('inscription', (app) => {
+  if (st().reg) { app.innerHTML = `<div class="wrap lesson"><h1>Inscription</h1><div class="card"><p>Vous êtes inscrit(e) : <b>${esc(st().reg.prenom)} ${esc(st().reg.nom)}</b> (${esc(st().reg.email)}).</p><a class="btn pri" href="#accueil">Continuer</a></div></div>`; return; }
+  app.innerHTML = `<div class="wrap lesson" style="max-width:760px"><div class="kicker">Bienvenue</div><h1>Inscription au MOOC</h1>
+  <p class="muted">Infectiologie en soins critiques — ${esc(M.AUTHOR)}, ${esc(M.AFFIL)}. Deux minutes : vos informations, votre parcours, puis un court test de départ (15 questions) avant d'accéder aux leçons.</p>
+  <form class="card reg" novalidate>
+    <div class="grid g2">
+      <label>Prénom<input name="prenom" required autocomplete="given-name"></label>
+      <label>Nom<input name="nom" required autocomplete="family-name"></label>
+    </div>
+    <label>Adresse e-mail<input name="email" type="email" required autocomplete="email"></label>
+    <div class="grid g2">
+      <label>Statut<select name="statut" required><option value="">Choisir…</option>${STATUTS.map(s=>`<option>${esc(s)}</option>`).join('')}</select></label>
+      <label>Établissement<input name="etab" required placeholder="ex. HEGP, AP-HP"></label>
+    </div>
+    <fieldset style="border:0;padding:0;margin:14px 0 0"><legend style="font-weight:600">Parcours</legend>
+      <div class="grid g2" style="margin-top:6px">
+        <label class="card click" style="display:block;cursor:pointer"><input type="radio" name="lvl" value="J" required> <b>Fondamental</b><br><span class="muted" style="font-size:.9rem">Internes : commence par le module 0 (bactérie, antibiotiques, fiches germes).</span></label>
+        <label class="card click" style="display:block;cursor:pointer"><input type="radio" name="lvl" value="S"> <b>Avancé</b><br><span class="muted" style="font-size:.9rem">Docteurs juniors, CCA, PH : suppose le socle acquis, va aux leçons avancées.</span></label>
+      </div></fieldset>
+    <label class="rg" style="display:flex;gap:10px;align-items:flex-start;margin-top:14px;font-size:.88rem"><input type="checkbox" name="rgpd" required style="margin-top:4px;flex:none">
+      <span>J'accepte que mes nom, prénom, e-mail, statut, établissement, réponses aux tests et résultats soient transmis au responsable pédagogique du MOOC (${esc(M.AUTHOR)}, HEGP – AP-HP / Université Paris Cité) pour suivre ma progression, délivrer l'attestation et évaluer la formation. Ces données ne sont pas cédées à des tiers et sont conservées au plus deux ans. Accès, rectification ou suppression : ${esc(M.CONTACT)}.</span></label>
+    <p class="err" style="color:#b42318;min-height:1.2em;margin:8px 0 0"></p>
+    <div class="row"><button class="btn pri" type="submit">S'inscrire et passer le test de départ</button></div>
+  </form></div>`;
+  const f = M.$('form.reg', app);
+  f.onsubmit = (e) => {
+    e.preventDefault();
+    const v = n => (f.elements[n].value || '').trim();
+    const lvl = (f.querySelector('input[name=lvl]:checked') || {}).value;
+    const err = M.$('.err', f);
+    if (!v('prenom') || !v('nom') || !v('etab') || !v('statut')) { err.textContent = 'Merci de remplir tous les champs.'; return; }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v('email'))) { err.textContent = 'Adresse e-mail invalide.'; return; }
+    if (!lvl) { err.textContent = 'Choisissez un parcours.'; return; }
+    if (!f.elements.rgpd.checked) { err.textContent = 'Le consentement est nécessaire pour suivre le MOOC.'; return; }
+    const id = (crypto && crypto.randomUUID) ? crypto.randomUUID() : 'id-' + Date.now() + '-' + Math.random().toString(36).slice(2);
+    st().reg = { id, prenom: v('prenom'), nom: v('nom'), email: v('email').toLowerCase(), statut: v('statut'), etab: v('etab'), ts: Date.now(), rgpd: true };
+    if (!st().name) st().name = v('prenom') + ' ' + v('nom');
+    M.level = lvl; st().level = lvl; M.save();
+    M.send('inscription');
+    M.go('test-avant');
+  };
+});
+
+/* ---------- moteur de test ---------- */
+function testForm(app, mode){
+  const qs = ppSet();
+  const order = mode === 'post' ? M.shuffle(qs.map((_,i)=>i), M.rng(((st().reg||{}).ts||7) % 99991 + 3)) : qs.map((_,i)=>i);
+  const conf = `<div class="card"><b>Avant de répondre :</b> à quel point vous sentez-vous à l'aise pour choisir et adapter une antibiothérapie en réanimation ?
+    <div class="row" style="margin-top:8px;gap:14px">${[1,2,3,4,5].map(k=>`<label><input type="radio" name="conf" value="${k}"> ${k}</label>`).join('')}<span class="muted" style="font-size:.85rem">1 = pas du tout · 5 = tout à fait</span></div></div>`;
+  app.innerHTML = `<div class="wrap lesson" style="max-width:820px"><div class="kicker">${mode === 'pre' ? 'Test de départ' : 'Test de fin'} · parcours ${ppLevel() === 'S' ? 'avancé' : 'fondamental'}</div>
+  <h1>${mode === 'pre' ? 'Où en êtes-vous avant le MOOC ?' : 'Ce que le MOOC vous a apporté'}</h1>
+  <p class="muted">${mode === 'pre'
+    ? `${qs.length} questions, une seule bonne réponse, environ 10 minutes. Répondez sans aide ni recherche : ce n'est pas un examen, mais le point de départ qui permettra de mesurer votre progression. La correction vous sera donnée à la fin du MOOC.`
+    : `Les ${qs.length} questions du test de départ, dans un autre ordre. La correction commentée et la comparaison avec votre test de départ s'affichent juste après.`}</p>
+  <form class="pp">${conf}
+  ${order.map((i, n) => { const x = qs[i]; return `<div class="card" data-i="${i}"><p style="margin-top:0"><b>${n+1}.</b> ${esc(x.q)}</p>${x.o.map((o,k)=>`<label style="display:flex;gap:10px;align-items:flex-start;padding:6px 0;cursor:pointer"><input type="radio" name="q${i}" value="${k}" style="margin-top:4px;flex:none"><span>${esc(o)}</span></label>`).join('')}</div>`; }).join('')}
+  ${mode === 'post' ? `<div class="card"><b>Votre avis</b><p class="muted" style="margin:4px 0 8px">Recommanderiez-vous ce MOOC à un collègue ? (1 = non, 5 = sans hésiter)</p><div class="row" style="gap:14px">${[1,2,3,4,5].map(k=>`<label><input type="radio" name="reco" value="${k}"> ${k}</label>`).join('')}</div>
+    <label style="display:block;margin-top:10px">Ce qui vous a été le plus utile, ce qui manque (facultatif)<textarea name="comment" rows="3" style="width:100%"></textarea></label></div>` : ''}
+  <p class="err" style="color:#b42318;min-height:1.2em"></p>
+  <div class="row"><button class="btn pri" type="submit">${mode === 'pre' ? 'Valider et commencer le MOOC' : 'Valider et voir ma progression'}</button></div></form></div>`;
+  const f = M.$('form.pp', app);
+  f.onsubmit = (e) => {
+    e.preventDefault();
+    const get = n => (f.querySelector(`input[name="${n}"]:checked`) || {}).value;
+    const miss = qs.map((_,i)=>i).filter(i => get('q'+i) == null);
+    const err = M.$('.err', f);
+    if (get('conf') == null) { err.textContent = 'Indiquez votre niveau d\'aisance (en haut du test).'; window.scrollTo(0, 0); return; }
+    if (miss.length) { err.textContent = `Il reste ${miss.length} question(s) sans réponse.`; const c = f.querySelector(`[data-i="${miss[0]}"]`); if (c) c.scrollIntoView({ block: 'center' }); return; }
+    const ans = qs.map((_,i) => +get('q'+i)), ok = ans.map((a,i) => a === qs[i].a ? 1 : 0);
+    const rec = { ts: Date.now(), level: ppLevel(), ans, ok, nOk: ok.reduce((a,b)=>a+b,0), n: qs.length, conf: +get('conf') };
+    if (mode === 'pre') { st().pre = rec; M.save(); M.send('test_avant'); M.go('accueil'); M.toast('Test de départ enregistré. Bon MOOC !', 3500); }
+    else { rec.reco = get('reco') ? +get('reco') : ''; rec.comment = (f.elements.comment.value || '').trim().slice(0, 2000); st().post = rec; M.save(); M.send('test_apres'); if (location.hash === '#test-apres') M.render(); else M.go('test-apres'); }
+  };
+}
+
+M.route('test-avant', (app) => {
+  if (!st().reg && !bypass()) { M.go('inscription'); return; }
+  if (st().pre) { app.innerHTML = `<div class="wrap lesson"><h1>Test de départ</h1><div class="card"><p>Déjà fait le ${new Date(st().pre.ts).toLocaleDateString('fr-FR')}. La correction sera disponible avec le test de fin, après l'examen.</p><a class="btn pri" href="#accueil">Aller au MOOC</a></div></div>`; return; }
+  testForm(app, 'pre');
+});
+
+M.route('test-apres', (app) => {
+  const s = st();
+  if (!s.pre) { M.go('test-avant'); return; }
+  if (!(s.exam.attempts||[]).length && !s.post) { app.innerHTML = `<div class="wrap lesson"><h1>Test de fin</h1><div class="card"><p>Le test de fin s'ouvre après votre première tentative à l'examen final.</p><a class="btn pri" href="#examen">Aller à l'examen</a></div></div>`; return; }
+  if (!s.post) { testForm(app, 'post'); return; }
+  const qs = ppSet(), pre = s.pre, post = s.post, g = post.nOk - pre.nOk;
+  const bar = (v, lab, col) => `<div style="margin:6px 0"><div style="display:flex;justify-content:space-between;font-size:.9rem"><span>${lab}</span><b>${v} / ${qs.length}</b></div><div style="height:12px;background:rgba(127,127,127,.18);border-radius:6px"><div style="height:12px;width:${Math.round(100*v/qs.length)}%;background:${col};border-radius:6px"></div></div></div>`;
+  app.innerHTML = `<div class="wrap lesson" style="max-width:820px"><div class="kicker">Test de fin</div><h1>${g > 0 ? `+${g} bonne${g>1?'s':''} réponse${g>1?'s':''} depuis le début du MOOC` : g === 0 ? 'Score identique à votre test de départ' : 'Score inférieur à votre test de départ'}</h1>
+  <div class="card">${bar(pre.nOk, 'Avant le MOOC', '#9aa4b2')}${bar(post.nOk, 'Après le MOOC', '#2a6f97')}
+  <p class="muted" style="margin-bottom:0">Aisance déclarée : ${pre.conf}/5 avant, ${post.conf}/5 après.</p></div>
+  <div class="row"><a class="btn pri" href="#attestation">${s.exam.passed ? 'Mon attestation' : 'Retour à l\'examen'}</a></div>
+  <h2>Correction commentée</h2>
+  ${qs.map((x,i) => `<div class="card"><p style="margin-top:0"><b>${i+1}.</b> ${esc(x.q)}</p>
+    <p style="margin:4px 0">Réponse attendue : <b>${esc(x.o[x.a])}</b></p>
+    <p style="margin:4px 0;font-size:.9rem">Avant : ${pre.ok[i] ? '✓' : '✗ ' + esc(x.o[pre.ans[i]])} · Après : ${post.ok[i] ? '✓' : '✗ ' + esc(x.o[post.ans[i]])}</p>
+    <p class="muted" style="margin:6px 0 0;font-size:.92rem">${esc(x.e)}</p></div>`).join('')}</div>`;
+  if (!s.exam.passed) M.$('.row .btn.pri', app).setAttribute('href', '#examen');
+});
+})();
+
+</script>
 <script>/* js/app.js */
 /* Vues de l'application */
 (function(){
@@ -8069,7 +8624,12 @@ M.route('formateur', async (app) => {
   if (!docs.length) { body.innerHTML = `<div class="empty">Aucun apprenant pour l'instant. Partagez la page avec le niveau d'accès « Contributeur » pour que la progression des apprenants soit enregistrée ici.</div>`; return; }
   let names = {};
   try { if (M.cap.user && M.cap.user.profiles) names = await M.cap.user.profiles(docs.map(d => d.id)) || {}; } catch(e){}
-  const nm = id => (names[id] && names[id].name) || 'Apprenant ' + id.slice(-4);
+  const regOf = id => (docs.find(d => d.id === id) || {}).s.reg;
+  const nm = id => { const r = regOf(id); return r ? r.prenom + ' ' + r.nom : (names[id] && names[id].name) || 'Apprenant ' + id.slice(-4); };
+  const ppStats = lv => { const v = docs.map(d => d.s.pp).filter(p => p && p.lvl === lv && p.post != null); const m = k => v.length ? (v.reduce((a,p)=>a+p[k],0)/v.length) : null; return { n: v.length, nPre: docs.filter(d => d.s.pp && d.s.pp.lvl === lv).length, pre: m('pre'), post: m('post'), cpre: m('cpre'), cpost: m('cpost') }; };
+  const f1 = x => x == null ? '—' : x.toFixed(1).replace('.', ',');
+  const ppHTML = `<h2>Valeur ajoutée : tests avant / après</h2><p class="muted" style="margin-top:0">Apprenants ayant fait les deux tests (mêmes 15 questions).</p><div class="tblwrap"><table class="tbl dash"><tr><th>Parcours</th><th class="num">Test avant</th><th class="num">Les deux tests</th><th class="num">Score avant</th><th class="num">Score après</th><th class="num">Gain</th><th class="num">Aisance avant → après</th></tr>${['J','S'].map(lv => { const x = ppStats(lv); return `<tr><td>${lv==='S'?'Avancé':'Fondamental'}</td><td class="num">${x.nPre}</td><td class="num">${x.n}</td><td class="num">${f1(x.pre)} / 15</td><td class="num">${f1(x.post)} / 15</td><td class="num"><b>${x.pre==null?'—':(x.post-x.pre>=0?'+':'')+f1(x.post-x.pre)}</b></td><td class="num">${f1(x.cpre)} → ${f1(x.cpost)}</td></tr>`; }).join('')}</table></div>
+  <div class="row" style="margin:8px 0 18px"><button class="btn csv">Exporter les apprenants (CSV)</button></div>`;
   // agrégats par question
   const qa = {};
   docs.forEach(d => Object.entries(d.s.q || {}).forEach(([qid, v]) => { (qa[qid] = qa[qid] || []).push(v/100); }));
@@ -8077,9 +8637,19 @@ M.route('formateur', async (app) => {
   const passN = docs.filter(d => d.s.exam && d.s.exam.passed).length;
   const caseAgg = M.cases.map(c => { const v = docs.map(d => (d.s.cases||{})[c.id]).filter(x => x && x.done); return { c, n: v.length, sc: v.length ? v.reduce((a,x)=>a+x.score,0)/v.length : null, mort: v.filter(x=>x.mort!=null).length ? v.reduce((a,x)=>a+(x.mort||0),0)/v.filter(x=>x.mort!=null).length : null }; });
   body.innerHTML = `<div class="grid g4" style="margin-bottom:18px"><div class="card"><div class="statbig">${docs.length}</div><small>apprenants</small></div><div class="card"><div class="statbig">${docs.filter(d=>d.s.level==='S').length}</div><small>parcours senior</small></div><div class="card"><div class="statbig">${passN}</div><small>examens validés</small></div><div class="card"><div class="statbig">${Object.keys(qa).length}</div><small>questions déjà tentées</small></div></div>
-  <h2>Notions les moins bien comprises</h2><div class="tblwrap"><table class="tbl dash"><tr><th>Question</th><th>Module</th><th>Niveau</th><th class="num">Réponses</th><th class="num">Réussite</th></tr>${qrows.slice(0, 25).map(x => `<tr><td>${esc(M.strip(x.q.stem).slice(0, 140))}…</td><td>${x.q.mod === 'cas' ? 'Cas ' + (M.caseById[x.q.caseId]||{}).n : esc((M.modById[x.q.mod]||{}).num||'')}</td><td>${x.q.lvl||''}</td><td class="num">${x.n}</td><td class="num"><b style="color:${x.m<0.5?'var(--err)':x.m<0.75?'var(--warn)':'var(--ok)'}">${Math.round(x.m*100)} %</b></td></tr>`).join('')}</table></div>
+  ${ppHTML}<h2>Notions les moins bien comprises</h2><div class="tblwrap"><table class="tbl dash"><tr><th>Question</th><th>Module</th><th>Niveau</th><th class="num">Réponses</th><th class="num">Réussite</th></tr>${qrows.slice(0, 25).map(x => `<tr><td>${esc(M.strip(x.q.stem).slice(0, 140))}…</td><td>${x.q.mod === 'cas' ? 'Cas ' + (M.caseById[x.q.caseId]||{}).n : esc((M.modById[x.q.mod]||{}).num||'')}</td><td>${x.q.lvl||''}</td><td class="num">${x.n}</td><td class="num"><b style="color:${x.m<0.5?'var(--err)':x.m<0.75?'var(--warn)':'var(--ok)'}">${Math.round(x.m*100)} %</b></td></tr>`).join('')}</table></div>
   <h2 style="margin-top:24px">Cas cliniques</h2><div class="tblwrap"><table class="tbl dash"><tr><th>Cas</th><th class="num">Terminés</th><th class="num">Score moyen</th><th class="num">Mortalité simulée moyenne</th></tr>${caseAgg.map(x => `<tr><td>${x.c.n}. ${esc(x.c.title)}</td><td class="num">${x.n}</td><td class="num">${x.sc==null?'—':Math.round(x.sc*100)+' %'}</td><td class="num">${x.mort==null?'—':Math.round(x.mort*100)+' %'}</td></tr>`).join('')}</table></div>
-  <h2 style="margin-top:24px">Apprenants</h2><div class="tblwrap"><table class="tbl dash"><tr><th>Apprenant</th><th>Parcours</th>${M.modules.map(m=>`<th class="num">${esc(m.num)}</th>`).join('')}<th class="num">Cas</th><th class="num">Examen</th><th>Dernière activité</th></tr>${docs.map(d => `<tr><td></td><td>${d.s.level==='S'?'Senior':'Junior'}</td>${M.modules.map(m => { const x = (d.s.mods||{})[m.id]; return `<td class="num">${x ? x.done + '/' + x.n + (x.done ? ' · ' + x.score + ' %' : '') : '—'}</td>`; }).join('')}<td class="num">${Object.values(d.s.cases||{}).filter(c=>c.done).length}/${M.cases.length}</td><td class="num">${d.s.exam && d.s.exam.best ? Math.round(d.s.exam.best*100)+' %' + (d.s.exam.passed?' ✓':'') : '—'}</td><td>${d.up ? new Date(d.up).toLocaleDateString('fr-FR') : ''}</td></tr>`).join('')}</table></div>`;
+  <h2 style="margin-top:24px">Apprenants</h2><div class="tblwrap"><table class="tbl dash"><tr><th>Apprenant</th><th>Parcours</th>${M.modules.map(m=>`<th class="num">${esc(m.num)}</th>`).join('')}<th class="num">Cas</th><th class="num">Examen</th><th class="num">Avant</th><th class="num">Après</th><th>Dernière activité</th></tr>${docs.map(d => `<tr><td></td><td>${d.s.level==='S'?'Senior':'Junior'}</td>${M.modules.map(m => { const x = (d.s.mods||{})[m.id]; return `<td class="num">${x ? x.done + '/' + x.n + (x.done ? ' · ' + x.score + ' %' : '') : '—'}</td>`; }).join('')}<td class="num">${Object.values(d.s.cases||{}).filter(c=>c.done).length}/${M.cases.length}</td><td class="num">${d.s.exam && d.s.exam.best ? Math.round(d.s.exam.best*100)+' %' + (d.s.exam.passed?' ✓':'') : '—'}</td><td class="num">${d.s.pp ? d.s.pp.pre + '/' + d.s.pp.n : '—'}</td><td class="num">${d.s.pp && d.s.pp.post != null ? d.s.pp.post + '/' + d.s.pp.n : '—'}</td><td>${d.up ? new Date(d.up).toLocaleDateString('fr-FR') : ''}</td></tr>`).join('')}</table></div>`;
+  const csvBtn = M.$('.csv', body);
+  if (csvBtn) csvBtn.onclick = async () => {
+    const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+    const head = ['Prénom','Nom','E-mail','Statut','Établissement','Parcours','Score avant','Score après','Sur','Gain','Aisance avant','Aisance après','Recommandation','Leçons terminées','Examen meilleur (%)','Examen validé','Dernière activité'];
+    const lines = docs.map(d => { const r = d.s.reg || {}, p = d.s.pp || {}, ex = d.s.exam || {};
+      return [r.prenom, r.nom, r.email, r.statut, r.etab, d.s.level === 'S' ? 'Avancé' : 'Fondamental', p.pre, p.post, p.n, (p.pre != null && p.post != null) ? p.post - p.pre : '', p.cpre, p.cpost, p.reco, p.lessons, ex.best != null ? Math.round(ex.best*100) : '', ex.passed ? 'oui' : 'non', d.up ? new Date(d.up).toISOString() : ''].map(q).join(';'); });
+    const csv = '\ufeff' + [head.map(q).join(';')].concat(lines).join('\n');
+    try { if (M.cap.downloads) { await M.cap.downloads.save({ filename: 'mooc-apprenants.csv', data: new Blob([csv], { type: 'text/csv' }) }); return; } } catch(e){}
+    try { await navigator.clipboard.writeText(csv); M.toast('CSV copié dans le presse-papiers.'); } catch(e){ M.toast('Export indisponible ici.'); }
+  };
   // noms via textContent
   M.$$('.dash tr', body).slice(-docs.length).forEach((tr, i) => { const td = tr.querySelector('td'); if (td) td.textContent = nm(docs[i].id); });
 });
